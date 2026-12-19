@@ -40,13 +40,22 @@ func TestConverter(t *testing.T) {
 		}
 	}
 
+	// From galop 0.4.0 the antlr flavor's rule methods have ANTLR's signatures
+	// (Prog returns the context, errors go to the error listeners), and the
+	// former methods, which return the first error, are ParseProg.
 	fstream := antlr.NewCommonTokenStream(NewCalcGalopLexer(antlr.NewInputStream(src)), antlr.TokenDefaultChannel)
-	ctx, err := NewCalcGalopParser(fstream).Prog()
+	ctx, err := NewCalcGalopParser(fstream).ParseProg()
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, froot := CalcToNative(ctx, fstream, src)
 	if got := froot.ToStringTree(); got != want {
 		t.Errorf("converted antlr-flavor tree %s, want %s", got, want)
+	}
+
+	dstream := antlr.NewCommonTokenStream(NewCalcGalopLexer(antlr.NewInputStream(src)), antlr.TokenDefaultChannel)
+	_, droot := CalcToNative(NewCalcGalopParser(dstream).Prog(), dstream, src)
+	if got := droot.ToStringTree(); got != want {
+		t.Errorf("converted antlr-flavor Prog tree %s, want %s", got, want)
 	}
 }

@@ -179,7 +179,7 @@ In your `MODULE.bazel`:
 bazel_dep(name = "rules_gala", version = "<version>")
 
 galop = use_extension("@rules_gala//galop:extensions.bzl", "galop")
-galop.toolchain(version = "0.3.3")
+galop.toolchain(version = "0.14.0")
 use_repo(galop, "galop_toolchains")
 register_toolchains("@galop_toolchains//:all")
 ```
@@ -234,7 +234,7 @@ galop -o <dir> -Xexact-output-dir -Dlanguage=Go -Dflavor=<flavor> [-package <p>]
 | `flavor`     | `"native"`    | `-Dflavor`: `native` or `antlr` (see [Flavors](#flavors)).                                                |
 | `defines`    | `{}`          | Extra `-D<key>=<value>` options. `language` and `flavor` are rejected: the rule sets them. `nativePackage` adds the antlr flavor's converter (see [Flavors](#flavors)). |
 | `galop_opts` | `[]`          | Extra raw arguments (e.g. `["-Werror"]`), placed before the grammar.                                      |
-| `imports`    | `[]`          | Other `.g4` / `.tokens` files the grammar imports or names in `tokenVocab`, declared as action inputs. galop does not support `import` or `tokenVocab` yet (it reports error 500), so this is for when it does. |
+| `imports`    | `[]`          | Other `.g4` / `.tokens` files the grammar imports or names in `tokenVocab`, declared as action inputs (galop 0.6.0 and later read `import`, 0.10.0 and later `tokenVocab`). |
 
 `kind` exists because Bazel must declare a rule's output files before the
 action runs, and which files galop writes depends on the kind of grammar,
