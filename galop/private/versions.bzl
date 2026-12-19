@@ -119,4 +119,11 @@ GALOP_VERSIONS = {
         "linux_arm64": "bfbfdbcdb586c9883335f9e55234a6532fa994423eb8557c9f53505a3fe10ae7",
         "windows_amd64": "97ff9a28e3c8277f32195f542acfa17c2d0dda0abb9ca9d05e0b5251c5164023",
     },
+    "0.14.0": {
+        "darwin_amd64": "815a26078c7fdd792c0f7b2a36410a2d68d7905aa495486ec9b48c453ab03168",
+        "darwin_arm64": "ca00a38131306baba7400eb3badf85191e4da51ee53736f2d7d27d452b325550",
+        "linux_amd64": "ee07197c5cd055bc5bbbdefe92d6f13b200715a35b206da24dbe669cc9e90518",
+        "linux_arm64": "26f4530c3b4f94d42898c30178789854f604f4430d6cc40508645cc68276475d",
+        "windows_amd64": "f95146a8a7af005d8a8936bbfa0b296e3fcb2d69d59463a888f48694633763d4",
+    },
 }
