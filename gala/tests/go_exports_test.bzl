@@ -1,8 +1,8 @@
-"""Analysis tests for what the transpile rules tell the transpiler about Go deps."""
+"""Analysis tests for what the transpile rules tell the transpiler about its deps."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//gala/private:go_exports.bzl", "gala_go_deps_aspect", "go_deps_info", "go_export_entry", "go_src_entry")
-load("//gala/private:transpile.bzl", "gala_transpile_worker_single")
+load("//gala/private:transpile.bzl", "gala_transpile_worker_batch", "gala_transpile_worker_single")
 
 _ProbeInfo = provider(doc = "What go_deps_info returned for the probe's deps.", fields = ["src_entries", "srcs", "export_entries", "exports"])
 
@@ -98,6 +98,27 @@ def _export_off_test_impl(ctx):
     asserts.equals(env, ["--go-src"], _flags(env))
     return analysistest.end(env)
 
+def _gala_inputs(env):
+    """The basenames of the transpile action's .gala inputs."""
+    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "GalaTranspile"]
+    asserts.equals(env, 1, len(actions), "expected one GalaTranspile action")
+    return sorted([f.basename for f in actions[0].inputs.to_list() if f.extension == "gala"])
+
+# hi.gala calls greet.Greet, whose default argument comes from punct: the
+# transpiler reads both packages' .gala source through gala.mod, so both are
+# inputs, or a disk cache serves a stale transpile when they change.
+def _dep_srcs_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.equals(env, ["greet.gala", "hi.gala", "punct.gala"], _gala_inputs(env))
+    return analysistest.end(env)
+
+# A package without GALA deps reads no other package's source. galapkg, behind
+# top, is a hand-wired GALA package whose marker names no sources.
+def _no_dep_srcs_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.equals(env, ["x.gala"], _gala_inputs(env))
+    return analysistest.end(env)
+
 def _toolchain_test(impl, toolchain):
     return analysistest.make(impl, config_settings = {
         "//command_line_option:extra_toolchains": [str(Label(toolchain))],
@@ -106,6 +127,8 @@ def _toolchain_test(impl, toolchain):
 _export_on_test = _toolchain_test(_export_on_test_impl, "//gala/tests:export_toolchain")
 _export_on_no_go_deps_test = _toolchain_test(_export_on_no_go_deps_test_impl, "//gala/tests:export_toolchain")
 _export_off_test = _toolchain_test(_export_off_test_impl, "//gala/tests:no_export_toolchain")
+_dep_srcs_test = _toolchain_test(_dep_srcs_test_impl, "//gala/tests:export_toolchain")
+_no_dep_srcs_test = _toolchain_test(_no_dep_srcs_test_impl, "//gala/tests:export_toolchain")
 
 def go_exports_test_suite(name):
     """Declares the tests.
@@ -134,7 +157,37 @@ def go_exports_test_suite(name):
     )
     _export_on_no_go_deps_test(name = name + "_export_on_no_go_deps", target_under_test = ":" + name + "_transpile_no_go_deps")
 
+    _no_dep_srcs_test(name = name + "_no_dep_srcs", target_under_test = ":" + name + "_transpile")
+
+    # The issue's two packages: hi depends on greet, as gazelle writes it (in
+    # deps, so go_deps) and through gala_deps (gala_libs).
+    gala_transpile_worker_single(
+        name = name + "_transpile_hi",
+        src = "hi.gala",
+        out = name + "_hi.go",
+        go_deps = ["//gala/tests/greet"],
+        tags = ["manual"],
+    )
+    _dep_srcs_test(name = name + "_dep_srcs", target_under_test = ":" + name + "_transpile_hi")
+
+    gala_transpile_worker_batch(
+        name = name + "_transpile_hi_gala_deps",
+        srcs = ["hi.gala"],
+        outs = [name + "_hi_gala_deps.go"],
+        gala_libs = ["//gala/tests/greet"],
+        tags = ["manual"],
+    )
+    _dep_srcs_test(name = name + "_gala_deps_srcs", target_under_test = ":" + name + "_transpile_hi_gala_deps")
+
     native.test_suite(
         name = name,
-        tests = [name + "_go_deps", name + "_export_on", name + "_export_on_no_go_deps", name + "_export_off"],
+        tests = [
+            name + "_go_deps",
+            name + "_export_on",
+            name + "_export_on_no_go_deps",
+            name + "_export_off",
+            name + "_no_dep_srcs",
+            name + "_dep_srcs",
+            name + "_gala_deps_srcs",
+        ],
     )

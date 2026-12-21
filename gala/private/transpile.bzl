@@ -173,6 +173,13 @@ def _gala_transpile_worker_impl(ctx):
     transitive_inputs.append(info.all_gala_sources)
     transitive_inputs.extend(go_inputs)
 
+    # The transpiler reads the .gala source of the GALA packages the code
+    # reaches, through gala.mod, so they are inputs: a change to one, such as
+    # a new default argument, must change this action's key. go_deps and
+    # gala_libs reach them the same way (see go_exports.bzl).
+    transitive_inputs.append(go_deps.gala_srcs)
+    transitive_inputs.append(go_deps_info(ctx.attr.gala_libs).gala_srcs)
+
     inputs = depset(direct = direct_inputs, transitive = transitive_inputs)
 
     ctx.actions.run(
@@ -206,6 +213,7 @@ gala_transpile_worker_single = rule(
         "package_files": attr.label_list(allow_files = [".gala"], default = []),
         "extra_srcs": attr.label_list(allow_files = True, default = []),
         "gala_deps": attr.label_list(default = []),
+        "gala_libs": attr.label_list(default = [], aspects = [gala_go_deps_aspect]),
         "go_deps": attr.label_list(default = [], aspects = [gala_go_deps_aspect]),
         "batch": attr.bool(default = False),
         "_go_context_data": attr.label(default = "@rules_go//:go_context_data"),
@@ -222,6 +230,7 @@ gala_transpile_worker_batch = rule(
         "package_files": attr.label_list(allow_files = [".gala"], default = []),
         "extra_srcs": attr.label_list(allow_files = True, default = []),
         "gala_deps": attr.label_list(default = []),
+        "gala_libs": attr.label_list(default = [], aspects = [gala_go_deps_aspect]),
         "go_deps": attr.label_list(default = [], aspects = [gala_go_deps_aspect]),
         "batch": attr.bool(default = True),
         "_go_context_data": attr.label(default = "@rules_go//:go_context_data"),
@@ -230,7 +239,7 @@ gala_transpile_worker_batch = rule(
 
 # ---- public macros ---------------------------------------------------------
 
-def gala_transpile(name, src, out = None, package_files = [], extra_srcs = [], gala_deps = [], go_deps = [], use_worker = True):
+def gala_transpile(name, src, out = None, package_files = [], extra_srcs = [], gala_deps = [], go_deps = [], use_worker = True, testonly = None):
     """Transpile a single .gala file to Go.
 
     Args:
@@ -243,13 +252,18 @@ def gala_transpile(name, src, out = None, package_files = [], extra_srcs = [], g
             (e.g., hand-written Go files in the same package).
         gala_deps: Other gala_library labels. Their `_gala_sources`
             filegroups are auto-included so the transpiler can resolve
-            types from those packages.
+            types from those packages, and the .gala sources of the GALA
+            packages they reach are inputs too.
         go_deps: Go libraries the GALA code uses. The transpiler gets the
             source of each and, with a toolchain that sets go_export_data,
-            the export data of every Go library they reach. The genrule
-            fallback (use_worker = False) does not pass them.
+            the export data of every Go library they reach, and the .gala
+            sources of every GALA package they reach are inputs. The genrule
+            fallback (use_worker = False) does neither.
         use_worker: If True (default), use the persistent-worker rule.
             Set False to fall back to the genrule path.
+        testonly: Set when what compiles the output is testonly: the
+            transpile depends on the gala_deps and go_deps libraries,
+            which may be testonly too.
     """
     if not out:
         out = name + ".go"
@@ -263,7 +277,9 @@ def gala_transpile(name, src, out = None, package_files = [], extra_srcs = [], g
             package_files = package_files,
             extra_srcs = extra_srcs,
             gala_deps = dep_src_labels,
+            gala_libs = gala_deps,
             go_deps = go_deps,
+            testonly = testonly,
             visibility = ["//visibility:public"],
         )
         return
@@ -275,9 +291,10 @@ def gala_transpile(name, src, out = None, package_files = [], extra_srcs = [], g
         package_files = package_files,
         extra_srcs = extra_srcs,
         gala_deps = gala_deps,
+        testonly = testonly,
     )
 
-def gala_transpile_package(name, srcs, outs = None, extra_srcs = [], gala_deps = [], go_deps = [], use_worker = True):
+def gala_transpile_package(name, srcs, outs = None, extra_srcs = [], gala_deps = [], go_deps = [], use_worker = True, testonly = None):
     """Transpile every .gala file in a package in one transpiler invocation.
 
     Faster than per-file because the analyzer cache is shared across
@@ -297,7 +314,9 @@ def gala_transpile_package(name, srcs, outs = None, extra_srcs = [], gala_deps =
             outs = outs,
             extra_srcs = extra_srcs,
             gala_deps = dep_src_labels,
+            gala_libs = gala_deps,
             go_deps = go_deps,
+            testonly = testonly,
             visibility = ["//visibility:public"],
         )
         return
@@ -308,6 +327,7 @@ def gala_transpile_package(name, srcs, outs = None, extra_srcs = [], gala_deps =
         outs = outs,
         extra_srcs = extra_srcs,
         gala_deps = gala_deps,
+        testonly = testonly,
     )
 
 # ---- genrule fallback ------------------------------------------------------
@@ -338,7 +358,7 @@ _gala_tool_paths = rule(
     toolchains = [_TOOLCHAIN],
 )
 
-def _gala_transpile_genrule(name, src, out, package_files, extra_srcs, gala_deps):
+def _gala_transpile_genrule(name, src, out, package_files, extra_srcs, gala_deps, testonly):
     tools_target = name + "_tools"
     _gala_tool_paths(name = tools_target, visibility = ["//visibility:private"])
 
@@ -363,9 +383,10 @@ def _gala_transpile_genrule(name, src, out, package_files, extra_srcs, gala_deps
         tools = [":" + tools_target],
         visibility = ["//visibility:public"],
         tags = ["no-sandbox"],
+        testonly = testonly,
     )
 
-def _gala_transpile_package_genrule(name, srcs, outs, extra_srcs, gala_deps):
+def _gala_transpile_package_genrule(name, srcs, outs, extra_srcs, gala_deps, testonly):
     tools_target = name + "_tools"
     _gala_tool_paths(name = tools_target, visibility = ["//visibility:private"])
 
@@ -388,6 +409,7 @@ def _gala_transpile_package_genrule(name, srcs, outs, extra_srcs, gala_deps):
         tools = [":" + tools_target],
         visibility = ["//visibility:public"],
         tags = ["no-sandbox"],
+        testonly = testonly,
     )
 
 # ---- bootstrap -------------------------------------------------------------

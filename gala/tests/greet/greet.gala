@@ -1,0 +1,7 @@
+package greet
+
+import "example.com/punct"
+
+// Greet greets name. A dependent's transpile fills in the default argument
+// from this file.
+func Greet(name string, mark string = punct.Mark()) string = "hello " + name + mark

@@ -52,12 +52,22 @@ GalaLibraryInfo = provider(
           "go_binary or go_test it creates, and a hand-wired GALA package " +
           "(gala_bootstrap_transpile plus go_library) embeds a " +
           "gala_package_marker.",
-    fields = {},
+    fields = {
+        "srcs": "depset[File]: the package's own .gala sources. The transpile " +
+                "of a package that depends on it reads them, so they are among " +
+                "that action's inputs (see go_exports.bzl).",
+    },
+)
+
+_GALA_SRCS_ATTR = attr.label_list(
+    allow_files = [".gala"],
+    doc = "The package's .gala sources. The transpile of every GALA package " +
+          "that reaches this one through its deps lists them as inputs.",
 )
 
 def _gala_package_marker_impl(ctx):
     go = go_context(ctx, include_deprecated_properties = False)
-    return [new_go_info(go, ctx.attr), GalaLibraryInfo()]
+    return [new_go_info(go, ctx.attr), GalaLibraryInfo(srcs = depset(ctx.files.gala_srcs))]
 
 gala_package_marker = rule(
     implementation = _gala_package_marker_impl,
@@ -66,6 +76,7 @@ gala_package_marker = rule(
           "then reads its types from its .gala source, never from its " +
           "compiled Go. GALA macros mark their libraries themselves.",
     attrs = {
+        "gala_srcs": _GALA_SRCS_ATTR,
         "_go_context_data": attr.label(default = "@rules_go//:go_context_data"),
     },
     toolchains = ["@rules_go//go:toolchain"],
@@ -76,7 +87,7 @@ def _gala_transitive_go_deps_impl(ctx):
     go = go_context(ctx, include_deprecated_properties = False)
     return [
         new_go_info(go, ctx.attr, deps = _reachable_archives(ctx.attr.deps)),
-        GalaLibraryInfo(),
+        GalaLibraryInfo(srcs = depset(ctx.files.gala_srcs)),
     ]
 
 gala_transitive_go_deps = rule(
@@ -87,6 +98,7 @@ gala_transitive_go_deps = rule(
             providers = [GoArchive],
             doc = "The deps of the GALA target that embeds this one.",
         ),
+        "gala_srcs": _GALA_SRCS_ATTR,
         "_go_context_data": attr.label(default = "@rules_go//:go_context_data"),
     },
     toolchains = ["@rules_go//go:toolchain"],

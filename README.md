@@ -108,12 +108,15 @@ GALA packages are left out of that: their types come from their `.gala`
 source. `gala_library`, `gala_binary` and `gala_test` mark the libraries they
 create. A GALA package you wire by hand, with `gala_bootstrap_transpile` and a
 `go_library`, must be marked too: embed a `gala_package_marker` in its
-`go_library`.
+`go_library`, and give it the package's `.gala` sources.
 
 ```starlark
 load("@rules_gala//gala:defs.bzl", "gala_bootstrap_transpile", "gala_package_marker")
 
-gala_package_marker(name = "gala_package")
+gala_package_marker(
+    name = "gala_package",
+    gala_srcs = ["mypkg.gala"],
+)
 
 go_library(
     name = "mypkg",
@@ -122,6 +125,13 @@ go_library(
     importpath = "example.com/mypkg",
 )
 ```
+
+The transpiler reads a GALA dependency's `.gala` source through `gala.mod`,
+and the source of the GALA packages that one depends on: a default argument or
+an inferred type comes from there. So the transpile step lists the `.gala`
+sources of every GALA package reachable from `deps` and `gala_deps` as inputs,
+taken from the marks. A change to a dependency then changes the dependent's
+action key, and a disk or remote cache does not serve a stale transpile.
 
 ### Packages reached through a dependency
 

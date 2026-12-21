@@ -16,7 +16,7 @@ load("//gala/private:transitive_deps.bzl", "gala_transitive_go_deps")
 
 _STDLIB = "@gala//std"
 
-def transitive_go_deps(name, deps, attrs):
+def transitive_go_deps(name, deps, attrs, gala_srcs = []):
     """Declares the gala_transitive_go_deps target of a GALA target's Go rule.
 
     Generated Go may name a type of any package reachable through deps (see
@@ -28,6 +28,8 @@ def transitive_go_deps(name, deps, attrs):
         deps: The Go rule's deps.
         attrs: The Go rule's other attributes; testonly, tags and
             target_compatible_with are copied.
+        gala_srcs: The package's .gala sources, for a library. The transpile
+            of a package that depends on the library lists them as inputs.
 
     Returns:
         A list holding the new target's label, to add to the Go rule's embed.
@@ -35,6 +37,7 @@ def transitive_go_deps(name, deps, attrs):
     gala_transitive_go_deps(
         name = name + "_transitive_go_deps",
         deps = deps,
+        gala_srcs = gala_srcs,
         testonly = attrs.get("testonly"),
         tags = attrs.get("tags"),
         target_compatible_with = attrs.get("target_compatible_with"),
@@ -86,6 +89,7 @@ def gala_library(name, src = None, srcs = None, importpath = "", deps = [], gala
             extra_srcs = go_srcs,
             gala_deps = gala_deps,
             go_deps = deps,
+            testonly = kwargs.get("testonly"),
         )
     else:
         gala_transpile(
@@ -95,10 +99,11 @@ def gala_library(name, src = None, srcs = None, importpath = "", deps = [], gala
             extra_srcs = go_srcs,
             gala_deps = gala_deps,
             go_deps = deps,
+            testonly = kwargs.get("testonly"),
         )
 
     all_deps = list(deps) + list(gala_deps) + [_STDLIB]
-    embed = kwargs.pop("embed", []) + transitive_go_deps(name, all_deps, kwargs)
+    embed = kwargs.pop("embed", []) + transitive_go_deps(name, all_deps, kwargs, gala_srcs = srcs)
 
     go_library(
         name = name,
@@ -135,6 +140,7 @@ def gala_binary(name, src = None, srcs = None, deps = [], gala_deps = [], embeds
             outs = go_srcs,
             gala_deps = gala_deps,
             go_deps = deps,
+            testonly = kwargs.get("testonly"),
         )
     else:
         gala_transpile(
@@ -143,6 +149,7 @@ def gala_binary(name, src = None, srcs = None, deps = [], gala_deps = [], embeds
             out = go_srcs[0],
             gala_deps = gala_deps,
             go_deps = deps,
+            testonly = kwargs.get("testonly"),
         )
 
     all_deps = list(deps) + list(gala_deps) + [_STDLIB]
