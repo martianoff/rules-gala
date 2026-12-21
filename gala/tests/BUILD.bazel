@@ -4,7 +4,8 @@ load(":go_exports_test.bzl", "go_exports_test_suite")
 # go_exports_test.bzl walks the Go graph in the packages below: top -> mid ->
 # leaf, mid embeds a library (embedded) whose own dep, embeddep, mid reaches
 # only through the embed, top -> galapkg, a GALA package, -> galadep, and
-# galawrap embeds galapkg.
+# galawrap embeds galapkg. greet and punct are GALA packages, greet depending on
+# punct, for the transpile inputs of hi.gala, which uses greet.
 go_exports_test_suite(name = "go_exports_test")
 
 # Two GALA toolchains, one whose transpiler takes --go-export and one whose

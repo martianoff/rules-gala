@@ -1,0 +1,6 @@
+package hi
+
+import "example.com/greet"
+
+// Hi greets the world.
+func Hi() string = greet.Greet("world")

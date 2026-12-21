@@ -1,0 +1,4 @@
+package punct
+
+// Mark ends a greeting.
+func Mark() string = "!"

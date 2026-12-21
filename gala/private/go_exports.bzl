@@ -21,6 +21,14 @@ types come from their .gala source, and the Go view of them, their compiled
 Direct deps also keep a `--go-src=<importpath>=<dir>` entry, as before: the
 hand-written .go files of a GALA package are type-checked from source against
 them.
+
+The transpiler reads a GALA dependency's .gala source through gala.mod, and
+through it the source of the GALA packages that one depends on: a default
+argument or a type it infers comes from there. The aspect also collects the
+.gala sources of every GALA package reachable through deps (each marker's
+GalaLibraryInfo.srcs), and the transpile rules list them as inputs, so a
+change to a dependency changes the dependent's action key and a disk or
+remote cache cannot serve a stale transpile.
 """
 
 load("@rules_go//go:def.bzl", "GoArchive")
@@ -33,6 +41,7 @@ GalaGoExportsInfo = provider(
         "own": "list: the library's GoArchiveData, or none for a GALA library.",
         "dep_archives": "depset: the GoArchiveData of every non-GALA library it depends on, directly or not.",
         "dep_exports": "depset: the export files of those libraries.",
+        "gala_srcs": "depset: the .gala sources of every GALA package it is, embeds or depends on, directly or not.",
     },
 )
 
@@ -75,15 +84,17 @@ def _gala_go_deps_aspect_impl(target, ctx):
     for name in ["deps", "compiler", "compilers"]:
         value = getattr(attr, name, None)
         deps.extend(value if type(value) == "list" else [value])
-    archives, exports = _merge(
-        _infos(deps),
-        _infos([e for e in embedded if e not in markers]),
-    )
+    dep_infos = _infos(deps)
+    embed_infos = _infos([e for e in embedded if e not in markers])
+    archives, exports = _merge(dep_infos, embed_infos)
+    gala_srcs = depset(transitive = [m[GalaLibraryInfo].srcs for m in markers] +
+                                    [i.gala_srcs for i in dep_infos + embed_infos])
     return [GalaGoExportsInfo(
         is_gala = is_gala,
         own = own,
         dep_archives = archives,
         dep_exports = exports,
+        gala_srcs = gala_srcs,
     )]
 
 # Applied to a GALA rule's go_deps. It follows the attributes rules_go takes a
@@ -144,7 +155,9 @@ def go_deps_info(deps):
         library's generated ones, which the analyzer skips: they would make
         the transpile wait for the library's own),
         `archives` (a depset of the GoArchiveData of every reachable non-GALA
-        library, for --go-export) and `exports` (their export files).
+        library, for --go-export), `exports` (their export files) and
+        `gala_srcs` (a depset of the .gala sources of every reachable GALA
+        package, which the transpiler reads through gala.mod).
     """
     direct = []
     direct_srcs = []
@@ -155,10 +168,12 @@ def go_deps_info(deps):
         is_gala = GalaGoExportsInfo in d and d[GalaGoExportsInfo].is_gala
         direct.append(data)
         direct_srcs.extend([f for f in data.srcs if f.extension == "go" and (f.is_source or not is_gala)])
-    archives, exports = _merge(_infos(deps))
+    infos = _infos(deps)
+    archives, exports = _merge(infos)
     return struct(
         direct = direct,
         direct_srcs = depset(direct_srcs),
         archives = archives,
         exports = exports,
+        gala_srcs = depset(transitive = [i.gala_srcs for i in infos]),
     )

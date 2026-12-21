@@ -1,0 +1,13 @@
+load("@rules_go//go:def.bzl", "go_library")
+load("//gala/private:gala_library.bzl", "transitive_go_deps")
+
+# A GALA package as gala_library builds it (see ../punct), depending on
+# another one, punct.
+go_library(
+    name = "greet",
+    srcs = ["greet.go"],
+    embed = transitive_go_deps("greet", ["//gala/tests/punct"], {}, gala_srcs = ["greet.gala"]),
+    importpath = "example.com/greet",
+    visibility = ["//gala/tests:__subpackages__"],
+    deps = ["//gala/tests/punct"],
+)

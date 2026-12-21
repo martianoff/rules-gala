@@ -121,6 +121,12 @@ def gala_test(name, srcs, deps = [], gala_deps = [], pkg = "main", embed = [], l
     # define, mirroring how gala_library forwards go_srcs to its transpile.
     transpile_extra_srcs = test_extra_srcs + lib_go_srcs
 
+    # Each transpile depends on the deps, which may be testonly, so it is
+    # testonly when what compiles its output is: the go_test, or for an
+    # external test the go_binary and, for lib_srcs, the internal library.
+    lib_testonly = kwargs.get("testonly") if pkg == "main" else None
+    test_testonly = kwargs.get("testonly") if pkg == "main" else True
+
     # Step 2: transpile lib_srcs (if any), then test srcs.
     transpiled_lib_srcs = [name + "_lib_" + str(i) + ".gen.go" for i in range(len(lib_srcs))]
     if len(lib_srcs) > 1:
@@ -131,6 +137,7 @@ def gala_test(name, srcs, deps = [], gala_deps = [], pkg = "main", embed = [], l
             extra_srcs = transpile_extra_srcs,
             gala_deps = gala_deps,
             go_deps = deps,
+            testonly = lib_testonly,
         )
     elif len(lib_srcs) == 1:
         gala_transpile(
@@ -140,6 +147,7 @@ def gala_test(name, srcs, deps = [], gala_deps = [], pkg = "main", embed = [], l
             extra_srcs = transpile_extra_srcs,
             gala_deps = gala_deps,
             go_deps = deps,
+            testonly = lib_testonly,
         )
     else:
         transpiled_lib_srcs = []
@@ -160,6 +168,7 @@ def gala_test(name, srcs, deps = [], gala_deps = [], pkg = "main", embed = [], l
             extra_srcs = transpile_extra_srcs,
             gala_deps = gala_deps,
             go_deps = deps,
+            testonly = test_testonly,
         )
 
     main_go_src = ":" + gen_name
