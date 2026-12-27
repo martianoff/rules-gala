@@ -177,9 +177,11 @@ toolchain(
 ## galop
 
 [galop](https://github.com/martianoff/galop) is a parser generator written in
-GALA: it reads ANTLR `.g4` grammars and generates fast Go parsers. Its command
+GALA: it reads ANTLR `.g4` grammars and generates fast parsers. Its command
 line mirrors ANTLR's `antlr4` tool. `@rules_gala//galop` wraps it in a
-`galop_parser` rule whose outputs drop straight into a `go_library`.
+`galop_parser` rule that generates Go, whose outputs drop straight into a
+`go_library`, or Rust, whose modules go into a `rust_library` or
+`rust_binary` (see [Rust](#rust)).
 
 ### Setup
 
@@ -189,7 +191,7 @@ In your `MODULE.bazel`:
 bazel_dep(name = "rules_gala", version = "<version>")
 
 galop = use_extension("@rules_gala//galop:extensions.bzl", "galop")
-galop.toolchain(version = "0.15.0")
+galop.toolchain(version = "0.19.0")
 use_repo(galop, "galop_toolchains")
 register_toolchains("@galop_toolchains//:all")
 ```
@@ -232,19 +234,21 @@ go_library(
 The rule runs
 
 ```
-galop -o <dir> -Xexact-output-dir -Dlanguage=Go -Dflavor=<flavor> [-package <p>]
-      [-D<k>=<v> ...] [galop_opts ...] <grammar>
+galop -o <dir> -Xexact-output-dir -Dlanguage=<language> -Dflavor=<flavor> [-package <p>]
+      [-D<k>=<v> ...] [galop_opts ...] [<token_vocab>] <grammar>
 ```
 
 | Attribute    | Default       | Meaning                                                                                                  |
 |--------------|---------------|----------------------------------------------------------------------------------------------------------|
 | `grammar`    | (required)    | The `.g4` file. Its base name must equal the grammar name (`Calc.g4` → `grammar Calc;`), as galop enforces. |
 | `kind`       | `"combined"`  | `combined` (`grammar T;`), `lexer` (`lexer grammar TLexer;`) or `parser` (`parser grammar TParser;`).      |
-| `package`    | `""`          | Go package of the generated code (`-package`); empty leaves galop's default.                             |
-| `flavor`     | `"native"`    | `-Dflavor`: `native` or `antlr` (see [Flavors](#flavors)).                                                |
+| `language`   | `"Go"`        | `-Dlanguage`: `Go` or `Rust` (galop 0.19.0 and later; see [Rust](#rust)).                                 |
+| `package`    | `""`          | Go package of the generated code (`-package`); empty leaves galop's default. Rejected for Rust.         |
+| `flavor`     | `"native"`    | `-Dflavor`: `native` or `antlr` (see [Flavors](#flavors)); Rust has only `native`.                       |
+| `token_vocab`| `None`        | For `kind = "parser"`: the lexer grammar its `tokenVocab` option names. It goes on galop's command line before the grammar, and the target yields its lexer files too. |
 | `defines`    | `{}`          | Extra `-D<key>=<value>` options. `language` and `flavor` are rejected: the rule sets them. `nativePackage` adds the antlr flavor's converter (see [Flavors](#flavors)). |
 | `galop_opts` | `[]`          | Extra raw arguments (e.g. `["-Werror"]`), placed before the grammar.                                      |
-| `imports`    | `[]`          | Other `.g4` / `.tokens` files the grammar imports or names in `tokenVocab`, declared as action inputs (galop 0.6.0 and later read `import`, 0.10.0 and later `tokenVocab`). |
+| `imports`    | `[]`          | Other `.g4` / `.tokens` files the grammar imports or names in `tokenVocab`, declared as action inputs (galop 0.6.0 and later read `import`, 0.10.0 and later `tokenVocab`). For a lexer grammar named in `tokenVocab`, use `token_vocab`. |
 
 `kind` exists because Bazel must declare a rule's output files before the
 action runs, and which files galop writes depends on the kind of grammar,
@@ -252,8 +256,70 @@ which the rule cannot see without reading the file.
 
 There is no `listener` or `visitor` attribute. The native flavor generates a
 listener by default and a visitor with `-visitor`, both inside its
-`_parser.go`, so they add no files: pass `-visitor` or `-no-listener` through
-`galop_opts`.
+`_parser.go` (`_parser.rs` in Rust), so they add no files: pass `-visitor` or
+`-no-listener` through `galop_opts`.
+
+### Rust
+
+With `language = "Rust"` (galop 0.19.0 and later), galop writes Rust modules
+that need only `std` (edition 2021, Rust 1.70 and later): `<base>_lexer.rs`
+and `<base>_parser.rs`, the parser reading the lexer as `super::<base>_lexer`.
+rules_gala needs no Rust rules for this; build the modules with
+[rules_rust](https://github.com/bazelbuild/rules_rust). They are written to a
+directory named after the target, so the crate root declares them in an
+inline module of that name:
+
+```starlark
+load("@rules_gala//galop:defs.bzl", "galop_parser")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+
+galop_parser(
+    name = "calc_rs",
+    grammar = "Calc.g4",
+    language = "Rust",
+    galop_opts = ["-visitor"],
+)
+
+rust_binary(
+    name = "calc",
+    srcs = [
+        "main.rs",
+        ":calc_rs",
+    ],
+    crate_root = "main.rs",
+)
+```
+
+```rust
+// main.rs
+mod calc_rs {
+    pub mod calc_lexer;
+    pub mod calc_parser;
+}
+
+fn main() {
+    let tree = calc_rs::calc_parser::parse_prog("1 + 2").unwrap();
+    println!("{}", tree.to_string_tree());
+}
+```
+
+Rust has only the `native` flavor, and `package` does not apply (a crate
+places the modules where it declares them); the rule rejects `flavor =
+"antlr"` and a `package`. A Rust parser grammar needs the `tokenVocab` option,
+which names the lexer module it reads. Give that lexer grammar as
+`token_vocab`, and the one target yields both modules, side by side:
+
+```starlark
+galop_parser(
+    name = "calc_rs",
+    grammar = "CalcParser.g4",  # parser grammar CalcParser; options { tokenVocab = CalcLexer; }
+    kind = "parser",
+    language = "Rust",
+    token_vocab = "CalcLexer.g4",
+)
+```
+
+`token_vocab` works the same way for Go.
 
 ### Flavors
 
@@ -287,9 +353,16 @@ a directory named after the target.
 | `parser grammar CalcParser;` | `calc_parser.go`                  | `calc_galop_parser.go`                        |
 | `lexer grammar CalcLexer;`   | `calc_lexer.go`                   | `calc_galop_lexer.go`                         |
 
+Rust names its modules as Go's `native` flavor names its files, with `.rs`:
+`calc_parser.rs` and `calc_lexer.rs` for `grammar Calc;`, `calc_parser.rs` for
+`parser grammar CalcParser;` and `calc_lexer.rs` for `lexer grammar
+CalcLexer;`. A target with `token_vocab` also yields the lexer grammar's
+files.
+
 The naming lives in one function,
-[`galop/private/naming.bzl`](galop/private/naming.bzl) (also exported as
-`galop_go_outputs` from `defs.bzl`).
+[`galop/private/naming.bzl`](galop/private/naming.bzl) (exported as
+`galop_outputs` from `defs.bzl`, with `galop_go_outputs` and
+`galop_rust_outputs` for one language).
 
 ### Testing against a real galop
 
@@ -298,7 +371,8 @@ The naming lives in one function,
 generates a grammar in both flavors with the real galop release from
 `versions.bzl` and builds and runs the native parser. It also builds the antlr
 flavor with its converter next to ANTLR's own parser and checks that both
-trees convert to the native one. Run it by hand with
+trees convert to the native one, and builds and runs the Rust modules of a
+combined grammar and of split grammars with rules_rust. Run it by hand with
 `cd e2e/galop && bazel test //...`.
 
 ### Why a prebuilt binary rather than building galop from source
