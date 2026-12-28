@@ -1,0 +1,47 @@
+load("@rules_go//go:def.bzl", "go_test")
+load("//galop:defs.bzl", "galop_parser")
+
+# galop_parser's Rust target, run against the fake galop (see ../BUILD.bazel).
+# rules_gala has no rules_rust dependency, so the modules are checked as files
+# here; e2e/galop compiles and runs the real galop's with rules_rust.
+
+# Combined grammar.
+galop_parser(
+    name = "calc_rs",
+    grammar = "Calc.g4",
+    language = "Rust",
+)
+
+# Separate lexer and parser grammars: the parser grammar's tokenVocab names
+# the lexer grammar, which goes on the same command line, so one target
+# yields both modules.
+galop_parser(
+    name = "split_rs",
+    grammar = "CalcParser.g4",
+    kind = "parser",
+    language = "Rust",
+    token_vocab = "CalcLexer.g4",
+)
+
+# The lexer grammar alone.
+galop_parser(
+    name = "lexer_rs",
+    grammar = "CalcLexer.g4",
+    kind = "lexer",
+    language = "Rust",
+)
+
+go_test(
+    name = "rust_test",
+    srcs = ["rust_test.go"],
+    data = [
+        ":calc_rs",
+        ":lexer_rs",
+        ":split_rs",
+    ],
+    env = {
+        "CALC_RS": "$(rlocationpaths :calc_rs)",
+        "LEXER_RS": "$(rlocationpaths :lexer_rs)",
+        "SPLIT_RS": "$(rlocationpaths :split_rs)",
+    },
+)

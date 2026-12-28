@@ -1,7 +1,8 @@
 """End-to-end check of galop_parser with a real galop release.
 
 Not part of rules_gala's own `bazel test //...` (the root .bazelignore skips
-e2e/): it downloads galop from GitHub, so it is run by hand, from this
+e2e/): it downloads galop from GitHub, and a Rust toolchain through rules_rust,
+so it is run by hand, from this
 directory:
 
     bazel test //...
@@ -22,6 +23,17 @@ local_path_override(
 bazel_dep(name = "rules_go", version = "0.59.0")
 bazel_dep(name = "gazelle", version = "0.47.0")
 bazel_dep(name = "rules_java", version = "9.3.0")
+bazel_dep(name = "rules_rust", version = "0.76.2")
+
+# Rust, for galop's Rust modules (language = "Rust"), which need only std.
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2021",
+    versions = ["1.101.0"],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
 
 go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
 go_sdk.download(version = "1.25.5")
@@ -42,7 +54,7 @@ http_jar(
 )
 
 galop = use_extension("@rules_gala//galop:extensions.bzl", "galop")
-galop.toolchain(version = "0.15.0")
+galop.toolchain(version = "0.19.0")
 use_repo(galop, "galop_toolchains")
 
 register_toolchains("@galop_toolchains//:all")

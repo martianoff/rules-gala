@@ -86,3 +86,97 @@ func TestNativePackage(t *testing.T) {
 		}
 	}
 }
+
+// write writes a file under dir and returns its path.
+func write(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// The Rust target writes <base>_lexer.rs and <base>_parser.rs, has only the
+// native flavor, and ignores -package.
+func TestRust(t *testing.T) {
+	dir := t.TempDir()
+	grammar := write(t, dir, "Calc.g4", "grammar Calc;\n")
+	out := filepath.Join(dir, "out")
+	if err := os.Mkdir(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"-o", out, "-Xexact-output-dir", "-Dlanguage=Rust", "-package", "ignored", grammar}); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"calc_parser.rs", "calc_lexer.rs"} {
+		if _, err := os.Stat(filepath.Join(out, f)); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+
+	none := filepath.Join(dir, "none")
+	if err := os.Mkdir(none, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := run([]string{"-o", none, "-Xexact-output-dir", "-Dlanguage=Rust", "-Dflavor=antlr", grammar})
+	want := "error(508):  unknown Rust flavor antlr (supported: native)"
+	if err == nil || err.Error() != want {
+		t.Fatalf("got %v, want %q", err, want)
+	}
+	if entries, _ := os.ReadDir(none); len(entries) != 0 {
+		t.Errorf("wrote %d files, want none", len(entries))
+	}
+}
+
+// A parser grammar's tokenVocab is a lexer grammar on the command line or a
+// .tokens file next to it; a Rust parser grammar needs the option.
+func TestTokenVocab(t *testing.T) {
+	dir := t.TempDir()
+	lexer := write(t, dir, "CalcLexer.g4", "lexer grammar CalcLexer;\n")
+	parser := write(t, dir, "CalcParser.g4", "parser grammar CalcParser;\noptions { tokenVocab = CalcLexer; }\n")
+	bare := write(t, t.TempDir(), "CalcParser.g4", "parser grammar CalcParser;\n")
+
+	for _, c := range []struct {
+		name     string
+		grammars []string
+		want     []string
+		err      string
+	}{
+		{"both", []string{lexer, parser}, []string{"calc_lexer.rs", "calc_parser.rs"}, ""},
+		{"parser only", []string{parser}, nil, "error(114): CalcParser.g4: cannot find tokens file " + filepath.Join(dir, "CalcLexer.tokens")},
+		{"no tokenVocab", []string{bare}, nil, "error(505): CalcParser.g4:1:15: Rust code generation failed: Rust target: a parser grammar needs the tokenVocab option, naming the lexer grammar whose native lexer it reads"},
+	} {
+		out := filepath.Join(t.TempDir(), "out")
+		if err := os.Mkdir(out, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		err := run(append([]string{"-o", out, "-Xexact-output-dir", "-Dlanguage=Rust"}, c.grammars...))
+		if c.err != "" {
+			if err == nil || err.Error() != c.err {
+				t.Errorf("%s: got %v, want %q", c.name, err, c.err)
+			}
+		} else if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		entries, _ := os.ReadDir(out)
+		if len(entries) != len(c.want) {
+			t.Errorf("%s: wrote %d files, want %v", c.name, len(entries), c.want)
+		}
+		for _, f := range c.want {
+			if _, err := os.Stat(filepath.Join(out, f)); err != nil {
+				t.Errorf("%s: %s: %v", c.name, f, err)
+			}
+		}
+	}
+
+	// With the .tokens file next to it, the parser grammar alone works.
+	write(t, dir, "CalcLexer.tokens", "PLUS=1\n")
+	out := t.TempDir()
+	if err := run([]string{"-o", out, "-Xexact-output-dir", "-Dlanguage=Rust", parser}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "calc_parser.rs")); err != nil {
+		t.Error(err)
+	}
+}

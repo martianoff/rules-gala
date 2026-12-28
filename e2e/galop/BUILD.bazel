@@ -1,5 +1,6 @@
 load("@rules_gala//galop:defs.bzl", "galop_parser")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 
 # native flavor: no dependencies, so the generated parser is built and run.
 galop_parser(
@@ -87,4 +88,44 @@ go_test(
         ":calc",
         "@com_github_antlr4_go_antlr_v4//:antlr",
     ],
+)
+
+# Rust (language = "Rust"): the modules need only std, so they are built and
+# run. They are written to a directory named after the target, which the
+# test's crate root declares as an inline module of that name.
+galop_parser(
+    name = "calc_rs",
+    grammar = "Calc.g4",
+    language = "Rust",
+)
+
+rust_test(
+    name = "calc_rust_test",
+    srcs = [
+        "calc_rust_test.rs",
+        ":calc_rs",
+    ],
+    crate_root = "calc_rust_test.rs",
+    edition = "2021",
+)
+
+# Separate lexer and parser grammars in Rust: CalcParser.g4's tokenVocab
+# names CalcLexer, which token_vocab puts on galop's command line, so the one
+# target yields both modules.
+galop_parser(
+    name = "split_rs",
+    grammar = "CalcParser.g4",
+    kind = "parser",
+    language = "Rust",
+    token_vocab = "CalcLexer.g4",
+)
+
+rust_test(
+    name = "split_rust_test",
+    srcs = [
+        "split_rust_test.rs",
+        ":split_rs",
+    ],
+    crate_root = "split_rust_test.rs",
+    edition = "2021",
 )
