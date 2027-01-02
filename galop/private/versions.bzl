@@ -168,4 +168,32 @@ GALOP_VERSIONS = {
         "linux_arm64": "2692204aa9531fb93b120fe7fb0e3e99fe6a2c31a3fbf264cfe36e2a0802b35b",
         "windows_amd64": "da859c3eb8f964cecbb5f4d78f3960478a128c4b47b2a1e7aaf7ca4cf3528a43",
     },
+    "1.0.1": {
+        "darwin_amd64": "02ac1f798fef0fe63158feab7a4aea0bc53ace406becfa6a62f8b9c81ee89beb",
+        "darwin_arm64": "9307e471fe3034108fceeb7007173c537cdceb3fafb6cd387361748a4b2ae35f",
+        "linux_amd64": "26948fed60d84b40b212b8d9242c322303b4c2ec18ce91e9ac22a44cee06e82c",
+        "linux_arm64": "dea7b2fa7c56e75d60f8a97a2f4eaa01b27ac3bbff0b5ed35ac0873a250282ca",
+        "windows_amd64": "db01f2bb944f0d406f2291b6342e7d7fcb20ea55fd3d97d2623fbb36560477d7",
+    },
+    "1.0.2": {
+        "darwin_amd64": "5f364ce6c99d6ea6e528a4d01a206431ec42147b76c8b99e0ed66898faf14f6a",
+        "darwin_arm64": "b7a849be89df88152a7468d5180ef5e66b17e766ce94bb333c3cbecfe54100f5",
+        "linux_amd64": "1a50c07b1e0a9055d50852228911af32bcd849d2b29a91d132e567ac39449edc",
+        "linux_arm64": "47fe9bad1ac43fd79b25ac9a0ab5a999cd0ce9ff9f6e0b544c5a0db51171c039",
+        "windows_amd64": "22745a4289af5eb9894320024db6282d71e606881891462895b1a1c3ed4a483e",
+    },
+    "1.0.3": {
+        "darwin_amd64": "de1a3850aa80c1eccb38c35fe06a0a9d2297f49e18c3cb84ec4f7743cb93e449",
+        "darwin_arm64": "55539b9cf3eb660a38735482bbc79e489051112e56abc4b267d5d2e2d0c19e1b",
+        "linux_amd64": "45dd93359b60581c848ce5ea38721524b16ed114b899732c7d3837eb5a7c5b8f",
+        "linux_arm64": "4dee839000175ff5f734ba125173113c0c59d571fb0d9259459fe9ec2fa2b93e",
+        "windows_amd64": "1a45761ffedeb85c3a8ed2f01369403e59a7ff2a0103abf522da479da494c345",
+    },
+    "1.0.4": {
+        "darwin_amd64": "25c66576fac7c8e91c83053a93b1429eb1b2198d25d4a25771ee17c37780bc60",
+        "darwin_arm64": "1b7ef9df2ff30fe317cce7cfe49c8c0e8b651e426f4b0dc74e1cd53cda0c116c",
+        "linux_amd64": "0fe774da6b39410a8beddd58bac16d3c43fb393858ea7bda2d171b53d1c540a4",
+        "linux_arm64": "d4455d7c73a1f459358cedec7b1dfe109bb063f4f411d7dec0a19d1084eb33c6",
+        "windows_amd64": "64cbcb09a383a6ed5f1102934a6fa70de956815623ded445045fc854b6eb2dc6",
+    },
 }
